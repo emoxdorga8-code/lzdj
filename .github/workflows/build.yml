@@ -1,0 +1,48 @@
+name: build
+on: [push, pull_request, workflow_dispatch]
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dependencias (JUCE e Catch2)
+        shell: bash
+        run: |
+          mkdir -p extern
+          git clone --depth 1 --branch 8.0.4 https://github.com/juce-framework/JUCE.git extern/JUCE
+          git clone --depth 1 --branch v3.5.4 https://github.com/catchorg/Catch2.git extern/Catch2
+      - name: Configurar
+        run: cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+      - name: Compilar
+        run: cmake --build build --config Release --parallel
+      - name: Testes
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Empacotar
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item "build/LZDJ_artefacts/Release/LZ! DJ.exe" dist/
+          Copy-Item README.md dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LZDJ-windows-x64
+          path: dist/
+
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pacotes do sistema
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libasound2-dev libfreetype-dev libx11-dev libxrandr-dev \
+            libxinerama-dev libxcursor-dev libgl1-mesa-dev libcurl4-openssl-dev
+      - name: Dependencias
+        run: |
+          mkdir -p extern
+          git clone --depth 1 --branch 8.0.4 https://github.com/juce-framework/JUCE.git extern/JUCE
+          git clone --depth 1 --branch v3.5.4 https://github.com/catchorg/Catch2.git extern/Catch2
+      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build
+      - run: ctest --test-dir build --output-on-failure
